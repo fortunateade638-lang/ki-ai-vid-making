@@ -7,11 +7,14 @@ import {
   signInWithEmailAndPassword,
   signInWithRedirect,
   getRedirectResult,
-  signOut
+  signOut,
+  setPersistence,
+  browserLocalPersistence
 } from "firebase/auth";
 
 export default function App() {
   const [user, setUser] = useState(null);
+  const [authChecking, setAuthChecking] = useState(true);
   const [mode, setMode] = useState("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -22,10 +25,21 @@ export default function App() {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, setUser);
+    const unsubscribe = onAuthStateChanged(
+      auth,
+      (currentUser) => {
+        setUser(currentUser);
+        setAuthChecking(false);
+      },
+      (err) => {
+        setError(err.message);
+        setAuthChecking(false);
+      }
+    );
 
     getRedirectResult(auth).catch((err) => {
       setError(err.message);
+      setBusy(false);
     });
 
     return unsubscribe;
@@ -54,6 +68,7 @@ export default function App() {
     setBusy(true);
 
     try {
+      await setPersistence(auth, browserLocalPersistence);
       await signInWithRedirect(auth, googleProvider);
     } catch (err) {
       setError(err.message);
@@ -62,9 +77,13 @@ export default function App() {
   }
 
   async function handleLogout() {
-    await signOut(auth);
-    setStory("");
-    setPrompt("");
+    try {
+      await signOut(auth);
+      setStory("");
+      setPrompt("");
+    } catch (err) {
+      setError(err.message);
+    }
   }
 
   async function generateStory() {
@@ -102,6 +121,18 @@ export default function App() {
     } finally {
       setLoading(false);
     }
+  }
+
+  if (authChecking) {
+    return (
+      <div className="auth-screen">
+        <div className="auth-card">
+          <div className="brand-icon">K</div>
+          <h1>KI Studio</h1>
+          <p>Checking your account...</p>
+        </div>
+      </div>
+    );
   }
 
   if (!user) {
@@ -148,7 +179,7 @@ export default function App() {
             onClick={handleGoogleAuth}
             disabled={busy}
           >
-            Continue with Google
+            {busy ? "Please wait..." : "Continue with Google"}
           </button>
 
           <p>
